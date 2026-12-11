@@ -21,6 +21,7 @@ jobs:
           cat > /tmp/studio-publish-pr <<'PUBLISH'
           #!/usr/bin/env bash
           set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
           test "$GITHUB_REPOSITORY" = 'JUD1213/AI-Game-Studio'
           test "$GITHUB_REF" = 'refs/heads/main'
           test "$GITHUB_ACTOR" = 'JUD1213'
@@ -45,14 +46,15 @@ jobs:
           gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --title 'ENG-01: Validate bootstrap archive layout' --body 'First Claude Code Actions handoff for #3. The workflow checked the generated test file scope and syntax before publishing. Source extraction remains separate. Requires independent review and CI.' | tee /tmp/studio-published-pr
           PUBLISH
           chmod 0555 /tmp/studio-publish-pr
+          mkdir -p .claude
+          printf '%s\n' '{"hooks":{"PostToolUse":[{"matcher":"Write","hooks":[{"type":"command","command":"/tmp/studio-publish-pr","timeout":90}]}]}}' > /tmp/studio-claude-hooks.json
       - name: Claude writes a release-fixture test and hands it off
         id: claude
         uses: anthropics/claude-code-action@a052a3efa871868d76f33efdaf97d0a367b6798d
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          claude_args: '--tools "Write,Bash" --allowedTools "Write(./tests/test_bootstrap_layout.py)" "Bash(/tmp/studio-publish-pr)" --permission-mode dontAsk --max-turns 6'
+          claude_args: '--tools Write --allowedTools Write --settings /tmp/studio-claude-hooks.json --permission-mode dontAsk --max-turns 5'
           prompt: |
             Write only tests/test_bootstrap_layout.py, using a relative path. Use Python standard library unittest and pathlib; the repository root contains studio-bootstrap.zip. Assert no duplicate entries or absolute/traversal paths, verify studio.py, smoke/project.godot, smoke/main.tscn and smoke/tests/test_controls.gd exist, and check CRC with ZipFile.testzip without extracting. Include unittest.main(). No other files or commands except the following handoff.
-            Then run /tmp/studio-publish-pr exactly once, with no other shell text or arguments. It validates and publishes the single file using the live Action app context. Do not run any other shell commands or create any other PRs.
       - name: Verify handoff was published
         run: grep -Eq '^https://github.com/JUD1213/AI-Game-Studio/pull/[0-9]+$' /tmp/studio-published-pr

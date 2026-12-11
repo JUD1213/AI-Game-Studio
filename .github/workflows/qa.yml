@@ -1,0 +1,58 @@
+name: Studio smoke
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Godot and unpack fixture
+        run: |
+          set -euo pipefail
+          unzip -q studio-bootstrap.zip -d /tmp/studio-fixture
+          base=https://github.com/godotengine/godot-builds/releases/download/4.3-stable
+          curl --fail --retry 2 -LsS "$base/Godot_v4.3-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          curl --fail --retry 2 -LsS "$base/Godot_v4.3-stable_export_templates.tpz" -o /tmp/templates.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install /tmp/godot/Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
+          unzip -q /tmp/templates.zip -d /tmp/godot
+          mkdir -p ~/.local/share/godot/export_templates
+          mv /tmp/godot/templates ~/.local/share/godot/export_templates/4.3.stable
+          sudo apt-get update && sudo apt-get install -y xvfb xauth libgl1
+      - name: Test controls and capture frame
+        working-directory: /tmp/studio-fixture
+        run: xvfb-run -a python3 studio.py smoke --capture
+      - name: Export Windows fixture
+        run: |
+          mkdir -p dist
+          godot --headless --path /tmp/studio-fixture/smoke --export-release 'Windows Desktop' "$PWD/dist/StudioSmoke.exe"
+          test -s dist/StudioSmoke.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-evidence
+          path: /tmp/studio-fixture/artifacts/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-smoke
+          path: dist/StudioSmoke.exe
+          if-no-files-found: error
+  windows-run:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-smoke
+      - name: Launch packaged fixture and verify controls
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Join-Path (Get-Location) 'StudioSmoke.exe') -ArgumentList '--headless --log-file smoke.log -- --studio-smoke' -PassThru
+          if (-not $p.WaitForExit(30000)) { $p.Kill(); throw 'Fixture timed out' }
+          Get-Content smoke.log
+          if ($p.ExitCode -ne 0 -or -not (Select-String -Path smoke.log -SimpleMatch 'STUDIO_SMOKE_OK' -Quiet)) { throw 'Packaged fixture failed smoke test' }

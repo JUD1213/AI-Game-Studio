@@ -15,31 +15,44 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Prepare test directory
-        run: mkdir -p tests
-      - name: Claude writes a release-fixture test
-        id: claude
-        uses: anthropics/claude-code-action@a052a3efa871868d76f33efdaf97d0a367b6798d
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          claude_args: '--tools Write --allowedTools Write --permission-mode dontAsk --max-turns 5'
-          prompt: |
-            Write only tests/test_bootstrap_layout.py. This is a real first contribution for AI Game Studio issue 3.
-            Use only Python's standard library. Write unittest cases reading studio-bootstrap.zip via pathlib relative to the test file. Make sure the zip has no duplicate member names or rooted/traversal paths and has studio.py, smoke/project.godot, smoke/main.tscn, and smoke/tests/test_controls.gd. Test CRC integrity through ZipFile.testzip without extracting the archive. Include a unittest.main() entry point. Do not change any other path or call GitHub, bash or network tools.
-      - name: Validate scope and open the PR
-        env:
-          GH_TOKEN: ${{ steps.claude.outputs.github_token }}
-          GIT_TERMINAL_PROMPT: '0'
+      - name: Prepare restricted PR publisher
         run: |
+          mkdir -p tests
+          cat > /tmp/studio-publish-pr <<'PUBLISH'
+          #!/usr/bin/env bash
           set -euo pipefail
-          test -n "$GH_TOKEN"
+          test "$GITHUB_REPOSITORY" = 'JUD1213/AI-Game-Studio'
+          test "$GITHUB_REF" = 'refs/heads/main'
+          test "$GITHUB_ACTOR" = 'JUD1213'
           file=tests/test_bootstrap_layout.py
           test -f "$file" && test ! -L "$file"
           test "$(git status --porcelain --untracked-files=all)" = "?? $file"
           python3 -m py_compile "$file"
+          remote="$(git remote get-url origin)"
+          case "$remote" in
+            https://x-access-token:*@github.com/JUD1213/AI-Game-Studio|https://x-access-token:*@github.com/JUD1213/AI-Game-Studio.git)
+              secret="${remote#https://x-access-token:}"
+              export GH_TOKEN="${secret%@*}"
+              ;;
+            *) export GH_TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}" ;;
+          esac
+          test -n "$GH_TOKEN"
           branch="claude/eng-01-bootstrap-test-$GITHUB_RUN_ID"
           git switch -c "$branch"
           git add -- "$file"
           git -c user.name='AI Game Studio' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Add Claude-generated bootstrap integrity test'
-          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin "HEAD:refs/heads/$branch"
-          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --title 'ENG-01: Validate bootstrap archive layout' --body 'First Claude Code Actions handoff for #3. Claude generated the Python test; the workflow verified the file scope and syntax before publishing. This does not close #3: moving the fixture source out of the archive is separate. Requires independent review and CI.'
+          GIT_TERMINAL_PROMPT=0 git push origin "HEAD:refs/heads/$branch"
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --title 'ENG-01: Validate bootstrap archive layout' --body 'First Claude Code Actions handoff for #3. The workflow checked the generated test file scope and syntax before publishing. Source extraction remains separate. Requires independent review and CI.' | tee /tmp/studio-published-pr
+          PUBLISH
+          chmod 0555 /tmp/studio-publish-pr
+      - name: Claude writes a release-fixture test and hands it off
+        id: claude
+        uses: anthropics/claude-code-action@a052a3efa871868d76f33efdaf97d0a367b6798d
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: '--tools "Write,Bash" --allowedTools "Write(./tests/test_bootstrap_layout.py)" "Bash(/tmp/studio-publish-pr)" --permission-mode dontAsk --max-turns 6'
+          prompt: |
+            Write only tests/test_bootstrap_layout.py, using a relative path. Use Python standard library unittest and pathlib; the repository root contains studio-bootstrap.zip. Assert no duplicate entries or absolute/traversal paths, verify studio.py, smoke/project.godot, smoke/main.tscn and smoke/tests/test_controls.gd exist, and check CRC with ZipFile.testzip without extracting. Include unittest.main(). No other files or commands except the following handoff.
+            Then run /tmp/studio-publish-pr exactly once, with no other shell text or arguments. It validates and publishes the single file using the live Action app context. Do not run any other shell commands or create any other PRs.
+      - name: Verify handoff was published
+        run: grep -Eq '^https://github.com/JUD1213/AI-Game-Studio/pull/[0-9]+$' /tmp/studio-published-pr

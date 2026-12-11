@@ -1,0 +1,45 @@
+name: Claude first handoff
+on: workflow_dispatch
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: claude-first-handoff
+  cancel-in-progress: false
+jobs:
+  make-pr:
+    if: github.actor == 'JUD1213' && github.repository == 'JUD1213/AI-Game-Studio' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare test directory
+        run: mkdir -p tests
+      - name: Claude writes a release-fixture test
+        id: claude
+        uses: anthropics/claude-code-action@a052a3efa871868d76f33efdaf97d0a367b6798d
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: '--tools Write --allowedTools Write --permission-mode dontAsk --max-turns 5'
+          prompt: |
+            Write only tests/test_bootstrap_layout.py. This is a real first contribution for AI Game Studio issue 3.
+            Use only Python's standard library. Write unittest cases reading studio-bootstrap.zip via pathlib relative to the test file. Make sure the zip has no duplicate member names or rooted/traversal paths and has studio.py, smoke/project.godot, smoke/main.tscn, and smoke/tests/test_controls.gd. Test CRC integrity through ZipFile.testzip without extracting the archive. Include a unittest.main() entry point. Do not change any other path or call GitHub, bash or network tools.
+      - name: Validate scope and open the PR
+        env:
+          GH_TOKEN: ${{ steps.claude.outputs.github_token }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          file=tests/test_bootstrap_layout.py
+          test -f "$file" && test ! -L "$file"
+          test "$(git status --porcelain --untracked-files=all)" = "?? $file"
+          python3 -m py_compile "$file"
+          branch="claude/eng-01-bootstrap-test-$GITHUB_RUN_ID"
+          git switch -c "$branch"
+          git add -- "$file"
+          git -c user.name='AI Game Studio' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Add Claude-generated bootstrap integrity test'
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin "HEAD:refs/heads/$branch"
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --title 'ENG-01: Validate bootstrap archive layout' --body 'First Claude Code Actions handoff for #3. Claude generated the Python test; the workflow verified the file scope and syntax before publishing. This does not close #3: moving the fixture source out of the archive is separate. Requires independent review and CI.'

@@ -1,0 +1,104 @@
+{
+  "title": "Fogline Post / 霧線郵局",
+  "purpose": "Playable acceptance slice for issue #2, not commercial production",
+  "inputs": {
+    "toggle_fork_1": "1 or click the first switch",
+    "toggle_fork_2": "2 or click the second switch"
+  },
+  "reference": {
+    "railbound": "https://store.steampowered.com/app/1967510/",
+    "mini_metro": "https://dinopoloclub.com/games/mini-metro/",
+    "differentiator": "Switch live routes as parcels approach a gate, instead of placing tracks or expanding a transit network."
+  },
+  "layout": {
+    "fork_1": "A or onward",
+    "fork_2": "B or C",
+    "initial": [
+      "A",
+      "B"
+    ],
+    "preview_count": 2,
+    "lock_after_gate": true
+  },
+  "timing": {
+    "briefing_seconds": 20,
+    "debrief_seconds": 15,
+    "period_scope": "Each wave is one full interval per parcel, including its final interval."
+  },
+  "waves": [
+    {
+      "name": "Practice",
+      "period_seconds": 10,
+      "parcels": [
+        "A",
+        "B",
+        "A",
+        "C",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "name": "Crossings",
+      "period_seconds": 8,
+      "parcels": [
+        "A",
+        "C",
+        "A",
+        "B",
+        "C",
+        "B",
+        "A",
+        "C"
+      ]
+    },
+    {
+      "name": "Fog",
+      "period_seconds": 7,
+      "parcels": [
+        "B",
+        "C",
+        "A",
+        "B",
+        "C",
+        "A",
+        "C",
+        "B"
+      ]
+    },
+    {
+      "name": "Last Dispatch",
+      "period_seconds": 6,
+      "parcels": [
+        "A",
+        "C",
+        "B",
+        "C",
+        "A",
+        "B",
+        "C",
+        "A",
+        "B"
+      ]
+    }
+  ],
+  "scoring": {
+    "win_minimum": 26,
+    "miss_does_not_end_run": true,
+    "retry_after_debrief": true
+  },
+  "presentation": {
+    "style": "Original illustrated evening dispatch desk, amber switch lamps, ink-blue background; mark each station by letter and shape as well as color.",
+    "sounds": [
+      "switch click",
+      "correct delivery",
+      "wrong delivery"
+    ],
+    "screenshots": [
+      "briefing",
+      "wave 3 with parcel in motion",
+      "debrief win or loss"
+    ],
+    "product_gate": "First-time players can explain a miss, finish in under 5 minutes and restart; Windows EXE runs and accepts inputs."
+  }
+}
